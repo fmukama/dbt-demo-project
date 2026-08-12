@@ -127,21 +127,24 @@ The `profile:` key in `dbt_project.yml` must match the top-level key here (`reta
 
 ### 3. Load `.env` into the shell
 
-**dbt does not read `.env` automatically.** `env_var()` only reads variables already present in the environment, so the file needs loading first. Use `load-env.ps1` in the repo root:
+**dbt does not read `.env` automatically.** `env_var()` only reads variables already present in the environment, so the file needs loading first. The repo root has a loader for each platform:
 
+```bash
+. ./load-env.sh         # macOS / Linux / Git Bash
+```
 ```powershell
-. .\load-env.ps1        # the leading dot matters — it dot-sources into your session
+. .\load-env.ps1        # Windows PowerShell
 ```
 
-Dot-sourcing is required: running `.\load-env.ps1` spawns a child scope, the variables die with it, and dbt sees nothing.
+The leading dot matters. It *sources* the script into your current shell; without it the script runs in a child process, sets the variables there, and exits — your shell is unchanged and dbt sees nothing.
 
-Alternative, if `python-dotenv` is installed (it's in `requirements.txt`):
+**Portable alternative.** `python-dotenv` (in `requirements.txt`) scopes the variables to one command with identical syntax on every OS, so nothing needs sourcing:
 
-```powershell
-dotenv -f ..\.env run -- dbt debug
+```bash
+dotenv -f ../.env run -- dbt debug
 ```
 
-This needs no dot-sourcing and scopes the variables to the single command.
+Use this if you would rather not maintain shell scripts, or in CI where sourcing is awkward. The tradeoff is the prefix on every command.
 
 ---
 
@@ -172,9 +175,9 @@ dbt test
 
 Once per terminal session:
 
-```powershell
-.\.venv\Scripts\activate
-. .\load-env.ps1
+```bash
+source .venv/bin/activate       # Windows PowerShell: .\.venv\Scripts\activate
+. ./load-env.sh                 # Windows PowerShell: . .\load-env.ps1
 cd retail_analytics
 ```
 
@@ -200,7 +203,7 @@ Then:
 | --- | --- | --- |
 | `250001: Could not connect to Snowflake backend` / `x509: certificate is valid for *.snowflakecomputing.com, not <acct>.snowflakecomputing.com.snowflakecomputing.com` | `.snowflakecomputing.com` appended to `account` | Strip the suffix — identifier only |
 | `AuthenticationFailed (dbt1011)` | Usually the same account-suffix bug, mislabeled by dbt Fusion | Check the `account` value before suspecting the password |
-| `Env var required but not provided: 'SNOWFLAKE_ACCOUNT'` | `.env` not loaded into this shell | `. .\load-env.ps1` — with the leading dot |
+| `Env var required but not provided: 'SNOWFLAKE_ACCOUNT'` | `.env` not loaded into this shell | `. ./load-env.sh` (or `. .\load-env.ps1`) — leading dot included |
 | `The profile 'retail_analytics' does not have a target named 'prod'` | `--target prod` passed, but only `dev` is defined | Drop the flag, or add a `prod:` block under `outputs:` |
 | `Runtime Error: Could not find profile named 'retail_analytics'` | `profile:` in `dbt_project.yml` ≠ top-level key in `profiles.yml` | Make the two strings identical |
 | `Database Error: Object does not exist, or operation cannot be performed` | Role lacks grants, or database/schema not yet created | Verify grants in Snowsight; `CREATE SCHEMA IF NOT EXISTS RETAIL_DB.DEV` |
@@ -210,8 +213,9 @@ Then:
 
 `dbt debug` prints a summary; the full stack trace lands in `retail_analytics/logs/dbt.log`.
 
-```powershell
-Get-Content retail_analytics\logs\dbt.log -Tail 50
+```bash
+tail -n 50 retail_analytics/logs/dbt.log
+# Windows PowerShell: Get-Content retail_analytics\logs\dbt.log -Tail 50
 ```
 
 Add `--debug` for verbose console output: `dbt --debug debug`.
@@ -224,13 +228,32 @@ Add `--debug` for verbose console output: `dbt --debug debug`.
 | --- | --- | --- |
 | `.env` | ❌ No | Real secrets. Gitignored. |
 | `.env.example` | ✅ Yes | Same keys, blank values — tells the next person what to set |
-| `load-env.ps1` | ✅ Yes | No secrets in it, just the loader |
+| `load-env.sh` / `load-env.ps1` | ✅ Yes | No secrets in them, just the loaders |
 | `~/.dbt/profiles.yml` | ❌ No | Lives outside the repo by design |
 | `retail_analytics/target/` | ❌ No | Build artifacts, regenerated every run |
 | `retail_analytics/logs/` | ❌ No | Can contain query text |
 | `dbt_packages/` | ❌ No | Restored by `dbt deps` |
 
 ## Onboarding a New Machine
+
+**macOS / Linux**
+
+```bash
+git clone <repo-url>
+cd dbt
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env            # then fill in the real values
+. ./load-env.sh
+
+cd retail_analytics
+dbt deps
+dbt debug
+```
+
+**Windows PowerShell**
 
 ```powershell
 git clone <repo-url>
